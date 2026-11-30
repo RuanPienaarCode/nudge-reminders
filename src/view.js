@@ -1,9 +1,10 @@
 'use strict';
-/* The workspace view hosting the board. */
+/* The workspace view hosting the board. The board (React and Chakra UI)
+   is required when the view opens, not at load: esbuild bundles it either
+   way, and the plugin's entry stays loadable by plain node in the tests. */
 
 const { ItemView } = require('obsidian');
 const { VIEW_TYPE } = require('./constants');
-const { mountBoard } = require('./board');
 
 class NudgeView extends ItemView {
   constructor(leaf, plugin) {
@@ -16,6 +17,7 @@ class NudgeView extends ItemView {
   getIcon() { return 'bell'; }
 
   async onOpen() {
+    const { mountBoard } = require('./board');
     this.ctl = mountBoard(this);
     this.appCtl = this.ctl;
     await this.ctl.start();

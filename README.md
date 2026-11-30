@@ -113,10 +113,19 @@ Tick through `toggle`: it is what rolls a repeat forward.
 ./build.sh            # bundle src/ into main.js, copy styles, run the guard suite
 ./scripts/deploy.sh   # install into the vault and prove the bytes match
 npm run preview       # browser harness: python3 -m http.server 8822 → /_preview/preview.html
+node scripts/preview.mjs <dir>   # screenshots under Obsidian's app.css, light and dark
 ```
 
 `main.js` and the root `styles.css` are **build output** — edit `src/` only. The
 build targets `safari15`, the real engine floor on iOS, not `minAppVersion`.
+
+The board is drawn with React 18 on Chakra UI v3 (`src/ui/`): `theme.js` holds
+the colours (no reset, no cascade layers), `scope.js` keeps every style rule
+under `.nd-root` so it outranks app.css and touches nothing outside the board,
+and `Board.jsx` draws what `src/board.js` (a plain controller) holds. The
+editor modal, menus, notices and the settings tab stay Obsidian's own. A change
+to the board is checked by pixels: take `scripts/preview.mjs` shots before and
+after. `tests/view.test.cjs` drives the board in happy-dom.
 
 ## Licence
 

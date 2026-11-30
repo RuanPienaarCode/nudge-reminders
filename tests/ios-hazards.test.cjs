@@ -1,10 +1,13 @@
 'use strict';
 /* Bundle-safety gates for the real mobile floor (iOS 15 WebKit):
-   1. no lookbehind regex literals in src/;  2. no Node APIs in src/;
-   3. no innerHTML assignment, outerHTML, insertAdjacentHTML, document.write;
+   1. no lookbehind regex literals in src/ (src/ui/*.jsx too);  2. no Node APIs in src/;
+   3. no innerHTML assignment, outerHTML, insertAdjacentHTML, document.write,
+      dangerouslySetInnerHTML in src/; the bundle holds only react-dom's own
+      innerHTML site, which nothing reaches without dangerouslySetInnerHTML;
    4. no Node globals (process., __dirname, Buffer);  5. src/styles.css uses
    nothing iOS 15 WebKit cannot parse (see lintCss);  6. the built main.js (when
-   present) re-parses for safari15 with no esbuild warning, evaluates against an
+   present) re-parses for safari15 with no esbuild warning, requires nothing
+   but `obsidian`, carries React's production build, evaluates against an
    obsidian stub and exports a Plugin subclass. */
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -27,8 +30,11 @@ const JS_BANS = [
   [/(^|[^\w.$])Buffer\b/, 'Node global Buffer — undefined on mobile'],
 ];
 
-for (const f of fs.readdirSync(srcDir).filter(f => f.endsWith('.js'))) {
+const SRC_ONLY_BANS = [[/dangerouslySetInnerHTML/, 'dangerouslySetInnerHTML — render children instead']];
+
+for (const f of fs.readdirSync(srcDir, { recursive: true }).map(String).filter(f => /\.jsx?$/.test(f))) {
   const text = fs.readFileSync(path.join(srcDir, f), 'utf8');
+  for (const [re, why] of SRC_ONLY_BANS) assert.ok(!re.test(text), `${f}: ${why}`);
   assert.ok(!text.includes('(?<'), `${f}: lookbehind/named-group regex literal — iOS 15 fatal`);
   assert.ok(!NODE_REQUIRES.test(text), `${f}: Node API require — mobile fatal`);
   for (const [re, why] of JS_BANS) assert.ok(!re.test(text), `${f}: ${why}`);
@@ -131,7 +137,19 @@ if (fs.existsSync(bundlePath)) {
   try {
     const text = fs.readFileSync(bundlePath, 'utf8');
     assert.ok(!text.includes('(?<'), 'main.js: lookbehind survived into the bundle');
-    for (const [re, why] of JS_BANS) assert.ok(!re.test(text), `main.js: ${why}`);
+    /* react-dom sets innerHTML in three places: twice in setInnerHTML (for
+       dangerouslySetInnerHTML and SVG markup, which src/ never uses: banned
+       above) and once with a constant string to make a <script> element.
+       Those fragments are allowed by their exact text; nothing else is. */
+    const REACT_SITES = ['"innerHTML"in e)e.innerHTML=t;', 'is.innerHTML="<svg>"+t.valueOf().toString()+"</svg>"', 'e.innerHTML="<script><\\/script>"'];
+    let rest = text;
+    for (const site of REACT_SITES) rest = rest.split(site).join('');
+    for (const [re, why] of JS_BANS) assert.ok(!re.test(rest), `main.js: ${why}`);
+    const required = [...new Set([...text.matchAll(/\brequire\(\s*["'`]([^"'`]+)["'`]\s*\)/g)].map(m => m[1]))];
+    assert.deepStrictEqual(required.filter(n => n !== 'obsidian'), [], 'main.js requires only obsidian');
+    assert.ok(!/\bwindow\.require\b/.test(text), 'main.js: window.require');
+    assert.ok(!/process\.env\.NODE_ENV/.test(text), 'main.js: NODE_ENV defined at build (React production build)');
+    assert.ok(text.length < 900 * 1024, `main.js is ${(text.length / 1024).toFixed(0)} KB: keep it under 900 KB for the phone`);
     /* esbuild is the parser the build uses. It does not warn about newer syntax
        (a lookbehind literal, a class static block, `??`): it silently lowers
        it for the target. So the proof is a fixed point - the bundle, already
