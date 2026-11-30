@@ -1,6 +1,6 @@
 /* The build, as one reproducible Node script (same layout as gym-vault and
    budget-vault). BOTH root main.js and root styles.css are BUILD OUTPUT:
-     main.js    <- bundled from src/*.js
+     main.js    <- bundled from src/*.js and src/ui/*.jsx (React 18 + Chakra UI v3)
      styles.css <- copied from src/styles.css
    An edit made directly to a root artifact is lost on the next build. */
 
@@ -26,6 +26,8 @@ await esbuild.build({
   platform: 'browser',
   target: 'safari15',
   external: ['obsidian'],
+  jsx: 'automatic',
+  define: { 'process.env.NODE_ENV': '"production"' },
   minify: true,
   legalComments: 'none',
   logLevel: 'info',
